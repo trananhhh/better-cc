@@ -1,14 +1,24 @@
 import SwiftUI
 
+enum AppTab: String, CaseIterable {
+    case sessions = "Sessions"
+    case mcp = "MCP"
+    case usage = "Usage"
+}
+
 @MainActor
 @Observable
 final class AppState {
     let processMonitor = ProcessMonitor()
+    let usageMonitor = UsageMonitor()
+    let mcpProxyManager = MCPProxyManager()
 
     var isRefreshing = false
     var lastRefresh: Date?
     var refreshInterval: TimeInterval = Constants.defaultRefreshInterval
     var launchAtLogin = false
+    var selectedTab: AppTab = .sessions
+    var showSettings = false
 
     var statusText: String {
         let count = processMonitor.totalProcessCount
@@ -23,6 +33,7 @@ final class AppState {
     func startMonitoring() {
         processMonitor.start(interval: refreshInterval)
         lastRefresh = .now
+        Task { await usageMonitor.refresh() }
     }
 
     func refresh() {

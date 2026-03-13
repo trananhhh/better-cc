@@ -35,6 +35,15 @@ struct HeaderView: View {
             }
             .buttonStyle(.plain)
             .help("Refresh sessions")
+
+            Button {
+                SettingsWindowController.shared.open(appState: appState)
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.body)
+            }
+            .buttonStyle(.plain)
+            .help("Settings")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)

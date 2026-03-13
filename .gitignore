@@ -42,3 +42,8 @@ Package.resolved
 # Environment
 .env
 .env.*
+
+# Claude Code internal
+.claude/
+plans/
+docs/

@@ -1,12 +1,10 @@
 import Foundation
 
 struct ProcessScanner: Sendable {
-    /// Scan all running processes using `ps` command.
-    /// Returns raw ClaudeProcess array with type set to .unknown.
-    /// Safe to call from background thread (uses runSync).
+    /// Scan all running processes. Includes PID, PPID, CPU%, RSS, etime, command.
     func scanAll() -> [ClaudeProcess] {
         guard let output = try? ShellExecutor.runSync(
-            "ps -eo pid,ppid,pcpu,rss,command"
+            "ps -eo pid,ppid,pcpu,rss,etime,command"
         ) else { return [] }
 
         return parseOutput(output)
@@ -21,13 +19,13 @@ struct ProcessScanner: Sendable {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return nil }
 
-        // Split: PID PPID %CPU RSS COMMAND...
+        // Split: PID PPID %CPU RSS ETIME COMMAND...
         let parts = trimmed.split(
             separator: " ",
-            maxSplits: 4,
+            maxSplits: 5,
             omittingEmptySubsequences: true
         )
-        guard parts.count >= 5 else { return nil }
+        guard parts.count >= 6 else { return nil }
 
         guard let pid = Int32(parts[0]),
               let ppid = Int32(parts[1]),
@@ -36,7 +34,8 @@ struct ProcessScanner: Sendable {
             return nil
         }
 
-        let command = String(parts[4])
+        let etime = String(parts[4])
+        let command = String(parts[5])
         let name = extractName(from: command)
 
         return ClaudeProcess(
@@ -46,6 +45,7 @@ struct ProcessScanner: Sendable {
             command: command,
             cpuPercent: cpu,
             memoryMB: rssKB / 1024.0,
+            uptime: etime,
             type: .unknown
         )
     }

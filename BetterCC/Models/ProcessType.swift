@@ -39,9 +39,9 @@ enum ProcessType: String, CaseIterable, Sendable {
     /// Whether this type represents a Claude Code main instance (not MCP child)
     var isClaudeInstance: Bool {
         switch self {
-        case .cli, .cursor, .antigravity, .chromeHost, .chromeMCP:
+        case .cli, .cursor, .antigravity:
             return true
-        case .mcpServer, .reactGrab, .unknown:
+        case .chromeHost, .chromeMCP, .mcpServer, .reactGrab, .unknown:
             return false
         }
     }

@@ -8,72 +8,106 @@ struct SessionRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             mainRow
-            if isExpanded && !instance.mcpServers.isEmpty {
-                mcpServerList
+            if isExpanded && hasLastChat {
+                lastChatSection
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(instance.isOrphaned
-                    ? Color.red.opacity(0.08)
-                    : Color.primary.opacity(0.04))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(instance.isOrphaned
-                    ? Color.red.opacity(0.2)
-                    : Color.clear, lineWidth: 1)
-        )
+        .background(rowBackground)
+        .overlay(rowBorder)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .animation(nil, value: instance.process.cpuPercent)
+        .animation(nil, value: instance.process.memoryMB)
+    }
+
+    private var hasLastChat: Bool {
+        instance.process.lastUserMessage != nil
+            || instance.process.lastAssistantMessage != nil
     }
 
     // MARK: - Main Row
 
     private var mainRow: some View {
         HStack(spacing: 10) {
-            // Type icon
-            Image(systemName: instance.process.type.icon)
-                .font(.title3)
-                .foregroundStyle(instance.process.type.color)
-                .frame(width: 24)
+            // Left: project info
+            VStack(alignment: .leading, spacing: 3) {
+                // Project name (bold) or fallback to type
+                Text(instance.process.projectName ?? "PID \(instance.id)")
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
 
-            // Info
-            VStack(alignment: .leading, spacing: 2) {
+                // Metadata row
                 HStack(spacing: 6) {
-                    Text(instance.process.type.rawValue)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
+                    // Uptime (process creation time)
+                    Label("Created \(instance.process.uptimeDisplay)", systemImage: "clock")
 
+                    // MCP count
+                    if instance.mcpCount > 0 {
+                        Label("\(instance.mcpCount) MCP", systemImage: "server.rack")
+                    }
+
+                    // Idle badge
+                    if instance.process.isIdle {
+                        Text("IDLE")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(.orange.opacity(0.7)))
+                            .animation(nil, value: instance.process.isIdle)
+                    }
+
+                    // Orphaned badge
                     if instance.isOrphaned {
                         Text("ORPHANED")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
+                            .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Capsule().fill(.red))
                     }
                 }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
 
-                Text("PID \(instance.id) · \(instance.mcpCount) MCP")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                // Last activity
+                if let lastActivity = instance.process.lastActivity {
+                    Label(
+                        "Last chat \(TimeFormatter.relativeShort(from: lastActivity))",
+                        systemImage: "message"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                }
             }
 
             Spacer()
 
-            // Stats
-            VStack(alignment: .trailing, spacing: 2) {
+            // Right: stats + kill
+            VStack(alignment: .trailing, spacing: 3) {
                 Text(instance.totalMemoryDisplay)
                     .font(.subheadline)
                     .fontWeight(.medium)
                     .foregroundStyle(memoryColor)
 
                 Text(String(format: "%.1f%% CPU", instance.process.cpuPercent))
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
+
+                Text("PID \(instance.id)")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.quaternary)
             }
 
-            // Actions
-            actionButtons
+            Button {
+                appState.processMonitor.killInstance(instance)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.body)
+                    .foregroundStyle(.red.opacity(0.7))
+            }
+            .buttonStyle(.plain)
+            .help("Kill instance and all MCP servers")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -85,58 +119,76 @@ struct SessionRowView: View {
         }
     }
 
-    // MARK: - MCP Server List
+    // MARK: - Last Chat Section
 
-    private var mcpServerList: some View {
-        VStack(spacing: 0) {
+    private var lastChatSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
             Divider().padding(.horizontal, 10)
 
-            ForEach(instance.mcpServers) { mcp in
-                HStack(spacing: 8) {
-                    Image(systemName: "server.rack")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
+            if let userMsg = instance.process.lastUserMessage {
+                chatBubble(
+                    role: "You",
+                    icon: "person.fill",
+                    message: userMsg,
+                    color: .blue
+                )
+            }
 
-                    Text(mcp.name)
-                        .font(.caption)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Text(mcp.memoryDisplay)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-
-                    Button {
-                        appState.processMonitor.killMCPServer(mcp)
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Kill MCP server")
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
+            if let assistantMsg = instance.process.lastAssistantMessage {
+                chatBubble(
+                    role: "Claude",
+                    icon: "sparkles",
+                    message: assistantMsg,
+                    color: .purple
+                )
             }
         }
-        .padding(.bottom, 6)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .padding(.top, 4)
     }
 
-    // MARK: - Helpers
+    private func chatBubble(
+        role: String,
+        icon: String,
+        message: ChatMessage,
+        color: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 9))
+                    .foregroundStyle(color)
+                Text(role)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(color)
+                Text("· \(TimeFormatter.relativeShort(from: message.timestamp))")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+            }
 
-    private var actionButtons: some View {
-        Button {
-            appState.processMonitor.killInstance(instance)
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.body)
-                .foregroundStyle(.red.opacity(0.7))
+            Text(message.displayText)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-        .help("Kill instance and all MCP servers")
+    }
+
+    // MARK: - Styling
+
+    private var rowBackground: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(instance.isOrphaned
+                ? Color.red.opacity(0.08)
+                : Color.primary.opacity(0.04))
+    }
+
+    private var rowBorder: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .stroke(instance.isOrphaned
+                ? Color.red.opacity(0.2)
+                : Color.clear, lineWidth: 1)
     }
 
     private var memoryColor: Color {

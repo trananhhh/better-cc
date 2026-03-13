@@ -5,7 +5,7 @@ enum Constants {
     static let bundleId = "com.bettercc.app"
 
     // Refresh
-    static let defaultRefreshInterval: TimeInterval = 2.0
+    static let defaultRefreshInterval: TimeInterval = 5.0
     static let minRefreshInterval: TimeInterval = 1.0
     static let maxRefreshInterval: TimeInterval = 10.0
 
